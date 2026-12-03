@@ -19,23 +19,23 @@ members = ["display-socket-finder"]
 [workspace.dependencies]
 mint = "0.5.9"
 
-stardust-xr-protocol = "0.53.0-rc.1"
+stardust-xr-protocol = "0.53.0-rc.2"
 # stardust-xr-protocol.git = "https://github.com/StardustXR/core.git"
 
-stardust-xr-fusion = "0.53.0-rc.1"
+stardust-xr-fusion = "0.53.0-rc.2"
 # stardust-xr-fusion.git = "https://github.com/StardustXR/core.git"
 
-stardust-xr-molecules = "0.53.0-rc.1"
+stardust-xr-molecules = "0.53.0-rc.2"
 # stardust-xr-molecules.git = "https://github.com/StardustXR/molecules.git"
 
-# stardust-xr-panels = "0.53.0-rc.1"
-stardust-xr-panels.git = "https://github.com/StardustXR/panel-item"
+stardust-xr-panels = "0.53.0-rc.2"
+# stardust-xr-panels.git = "https://github.com/StardustXR/panel-item"
 
 stardust-xr-cme.git = "https://github.com/StardustXR/cme.git"
 vulkano = { git = "https://github.com/Schmarni-Dev/vulkano", branch = "0_35_dmabuf_fixes", default-features = false }
 
 [dependencies]
-gluon-ipc = "0.1.1"
+gluon-ipc = "0.2.0"
 # gluon-ipc.git = "https://github.com/technobaboo/gluon"
 
 waynest = { git = "https://github.com/verdiwm/waynest.git", default-features = false, rev = "ddab3f" }

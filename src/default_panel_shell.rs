@@ -63,7 +63,7 @@ pub async fn spawn_default_panel_shell(
 	let _fs_binding =
 		RefFsBinding::new(node_ref.proxy().to_ref(), provider_dir.join(name)).ok()?;
 
-	protostar_launcher::launch(path_str.into(), vars).await;
+	protostar_launcher::launch([path_str], vars).await;
 
 	tokio::time::timeout(Duration::from_secs_f32(1.0), rx)
 		.await
