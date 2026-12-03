@@ -33,6 +33,8 @@ enum Lifecycle {
 	Mapped {
 		panel_item: Arc<Node<XdgBackend>>,
 		size: Option<Vector2<usize>>,
+		min_size: Option<Vector2<u32>>,
+		max_size: Option<Vector2<u32>>,
 	},
 }
 
@@ -40,8 +42,14 @@ enum Lifecycle {
 pub enum Commit {
 	Nothing,
 	Configure,
-	Map { generation: u64 },
-	Resized(Vector2<usize>),
+	Map {
+		generation: u64,
+	},
+	StateChanged {
+		resized: Option<Vector2<usize>>,
+		min_size_changed: Option<Option<Vector2<u32>>>,
+		max_size_changed: Option<Option<Vector2<u32>>>,
+	},
 }
 
 #[derive(Debug, Clone)]
@@ -95,6 +103,7 @@ impl Toplevel {
 	}
 
 	pub fn commit(&self, has_buffer: bool, size: Option<Vector2<usize>>) -> Commit {
+		let (curr_min_size, curr_max_size) = self.current_min_max_size();
 		let mut lifecycle = self.lifecycle.lock();
 		match &mut *lifecycle {
 			Lifecycle::AwaitingInitialCommit => {
@@ -119,16 +128,40 @@ impl Toplevel {
 				Commit::Nothing
 			}
 			Lifecycle::Mapped {
-				size: last_size, ..
-			} => match size {
-				Some(s) if size != *last_size => {
+				size: last_size,
+				min_size,
+				max_size,
+				..
+			} => {
+				let resized = size.filter(|_| size != *last_size);
+				if resized.is_some() {
 					*last_size = size;
-					Commit::Resized(s)
 				}
-				_ => Commit::Nothing,
-			},
+				let min_size_changed = (curr_min_size != *min_size).then(|| {
+					*min_size = curr_min_size;
+					curr_min_size
+				});
+				let max_size_changed = (curr_max_size != *max_size).then(|| {
+					*max_size = curr_max_size;
+					curr_max_size
+				});
+				if resized.is_some() || min_size_changed.is_some() || max_size_changed.is_some() {
+					Commit::StateChanged {
+						resized,
+						min_size_changed,
+						max_size_changed,
+					}
+				} else {
+					Commit::Nothing
+				}
+			}
 			_ => Commit::Nothing,
 		}
+	}
+	fn current_min_max_size(&self) -> (Option<Vector2<u32>>, Option<Vector2<u32>>) {
+		let lock = self.wl_surface().state_lock();
+		let state = lock.current();
+		(state.min_size, state.max_size)
 	}
 	pub fn acked(&self) {
 		let mut lifecycle = self.lifecycle.lock();
@@ -143,12 +176,24 @@ impl Toplevel {
 		panel_item: Option<Arc<Node<XdgBackend>>>,
 	) -> Result<(), Option<Arc<Node<XdgBackend>>>> {
 		let size = self.wl_surface().current_size();
+		let (min_size, max_size) = self.current_min_max_size();
 		let mut lifecycle = self.lifecycle.lock();
 		if !matches!(*lifecycle, Lifecycle::Mapping { generation: g } if g == generation) {
 			return Err(panel_item);
 		}
 		*lifecycle = match panel_item {
-			Some(panel_item) => Lifecycle::Mapped { panel_item, size },
+			Some(panel_item) => {
+				if let Some(shell) = panel_item.panel_shell() {
+					_ = shell.toplevel_min_size(min_size);
+					_ = shell.toplevel_max_size(max_size);
+				}
+				Lifecycle::Mapped {
+					panel_item,
+					size,
+					min_size,
+					max_size,
+				}
+			}
 			None => Lifecycle::Configured,
 		};
 		Ok(())
@@ -170,9 +215,16 @@ impl Toplevel {
 		new_item: Arc<Node<XdgBackend>>,
 	) {
 		let old = match &mut *self.lifecycle.lock() {
-			Lifecycle::Mapped { panel_item, .. }
-				if replacing.is_none_or(|r| r.as_ptr() == Arc::as_ptr(panel_item)) =>
-			{
+			Lifecycle::Mapped {
+				panel_item,
+				min_size,
+				max_size,
+				..
+			} if replacing.is_none_or(|r| r.as_ptr() == Arc::as_ptr(panel_item)) => {
+				if let Some(shell) = new_item.panel_shell() {
+					_ = shell.toplevel_min_size(*min_size);
+					_ = shell.toplevel_max_size(*max_size);
+				}
 				// TODO: modify release target point so we can send an actual update
 				// without the client having to make a new commit
 				std::mem::replace(panel_item, new_item.clone())
@@ -217,15 +269,14 @@ impl Toplevel {
 
 	// Helper to clamp size against constraints
 	fn clamp_size(&self, size: Vector2<u32>) -> Vector2<u32> {
-		let lock = self.wl_surface().state_lock();
-		let state = lock.current();
+		let (min_size, max_size) = self.current_min_max_size();
 		let mut clamped = size;
 
-		if let Some(min_size) = state.min_size {
+		if let Some(min_size) = min_size {
 			clamped.x = clamped.x.max(min_size.x);
 			clamped.y = clamped.y.max(min_size.y);
 		}
-		if let Some(max_size) = state.max_size {
+		if let Some(max_size) = max_size {
 			clamped.x = clamped.x.min(max_size.x);
 			clamped.y = clamped.y.min(max_size.y);
 		}
@@ -405,11 +456,6 @@ impl XdgToplevel for Toplevel {
 			Some([width as u32, height as u32].into())
 		};
 		self.wl_surface().state_lock().pending.max_size = size;
-		if let Some(panel_item) = self.panel_item() {
-			if let Some(shell) = panel_item.panel_shell() {
-				_ = shell.toplevel_max_size(size);
-			}
-		}
 		Ok(())
 	}
 
@@ -426,11 +472,6 @@ impl XdgToplevel for Toplevel {
 			Some([width as u32, height as u32].into())
 		};
 		self.wl_surface().state_lock().pending.min_size = size;
-		if let Some(panel_item) = self.panel_item() {
-			if let Some(shell) = panel_item.panel_shell() {
-				_ = shell.toplevel_min_size(size);
-			}
-		}
 		Ok(())
 	}
 

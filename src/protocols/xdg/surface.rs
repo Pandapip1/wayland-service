@@ -203,14 +203,26 @@ impl XdgSurface for Surface {
 				Commit::Map { generation } => {
 					tokio::spawn(map_toplevel(toplevel, generation, seat.clone(), pid));
 				}
-				Commit::Resized(size) => {
+				Commit::StateChanged {
+					resized,
+					min_size_changed,
+					max_size_changed,
+				} => {
 					if let Some(panel_item) = toplevel.panel_item()
 						&& let Some(shell) = panel_item.panel_shell()
 					{
-						_ = shell.toplevel_resized(Vector2 {
-							x: size.x as u32,
-							y: size.y as u32,
-						});
+						if let Some(min_size) = min_size_changed {
+							_ = shell.toplevel_min_size(min_size);
+						}
+						if let Some(max_size) = max_size_changed {
+							_ = shell.toplevel_max_size(max_size);
+						}
+						if let Some(size) = resized {
+							_ = shell.toplevel_resized(Vector2 {
+								x: size.x as u32,
+								y: size.y as u32,
+							});
+						}
 					}
 				}
 			}
