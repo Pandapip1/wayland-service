@@ -1271,7 +1271,7 @@ dependencies = [
 [[package]]
 name = "protostar-launcher"
 version = "0.1.0"
-source = "git+https://github.com/StardustXR/protostar#9a84cf1dcf77d5ce845f4a00cfdbe3313cab7c84"
+source = "git+https://github.com/StardustXR/protostar#c06a1bcc3a09e5fbc2242a7e21bd7fd51fcb549c"
 dependencies = [
  "nix",
 ]
