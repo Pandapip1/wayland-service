@@ -80,8 +80,8 @@ impl XdgSurface for Surface {
 
 		let toplevel_weak = Arc::downgrade(&toplevel);
 		let display = client.get::<Display>(ObjectId::DISPLAY).unwrap();
-		let seat = display.seat.get().map(Arc::downgrade).unwrap_or_default();
 		let pid = dbg!(display.pid);
+		let display = Arc::downgrade(&display);
 		let configured = self.configured.clone();
 		let mut first_commit = true;
 		let message_tx = client.message_sink().clone();
@@ -103,7 +103,10 @@ impl XdgSurface for Surface {
 			{
 				drop(mapped_lock);
 				let client = CLIENT.wait();
-				let seat = seat.clone();
+				let seat = display
+					.upgrade()
+					.and_then(|display| display.seat.get().map(Arc::downgrade))
+					.unwrap_or_default();
 				let toplevel = toplevel.clone();
 				let spatial_token = pid
 					.and_then(|pid| get_env(pid).ok())
@@ -137,12 +140,8 @@ impl XdgSurface for Surface {
 								.unwrap();
 						spatial_ref
 					};
-					let Some(seat) = seat.upgrade() else {
-						tracing::warn!("no seat available, cannot map toplevel");
-						return;
-					};
 					let mapped_inner =
-						MappedInner::create(&seat, &toplevel, spatial_ref, auto_connect).await;
+						MappedInner::create(seat, &toplevel, spatial_ref, auto_connect).await;
 					let mut mapped_lock = toplevel.mapped.lock();
 					// *surface.panel_item.lock() = Arc::downgrade(&mapped_inner.panel_item);
 					mapped_lock.replace(mapped_inner);

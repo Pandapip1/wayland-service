@@ -11,7 +11,7 @@ use mint::Vector2;
 use parking_lot::Mutex;
 use stardust_xr_fusion::spatial::SpatialRef;
 use stardust_xr_panel_item::panel_item::SurfaceUpdateTarget;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use waynest::ObjectId;
 pub use waynest_protocols::server::stable::xdg_shell::xdg_toplevel::*;
 use waynest_server::Client as _;
@@ -24,7 +24,7 @@ impl MappedInner {
 	// TODO: add local panel item ui and make switching work by aborting the release task and
 	// recreating it with a new release point in the timeline
 	pub async fn create(
-		seat: &Arc<Seat>,
+		seat: Weak<Seat>,
 		toplevel: &Arc<Toplevel>,
 		at: SpatialRef,
 		auto_insert: bool,

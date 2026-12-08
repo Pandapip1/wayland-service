@@ -59,13 +59,13 @@ impl std::fmt::Debug for XdgBackend {
 
 impl XdgBackend {
 	pub fn new(
-		seat: &Arc<Seat>,
+		seat: Weak<Seat>,
 		toplevel: &Arc<Toplevel>,
 		panel_shell: PanelShell,
 		output_spatial_ref: SpatialRef,
 	) -> Self {
 		let backend = Self {
-			seat: Arc::downgrade(seat),
+			seat,
 			toplevel: Arc::downgrade(toplevel),
 			children: DashMap::new(),
 			panel_shell: OnceLock::from(panel_shell),
@@ -82,14 +82,13 @@ impl XdgBackend {
 	/// opaque `impl Future` types of both functions against each other.
 	pub fn connect(
 		item_acceptor: PanelItemAcceptor,
-		seat: &Arc<Seat>,
+		seat: Weak<Seat>,
 		toplevel: &Arc<Toplevel>,
 	) -> Pin<Box<dyn Future<Output = Arc<Node<XdgBackend>>> + Send + Sync>> {
-		let seat = seat.clone();
 		let toplevel = toplevel.clone();
 		Box::pin(async move {
 			let (node, item_backend) = PanelItem::new_node(XdgBackend {
-				seat: Arc::downgrade(&seat),
+				seat,
 				toplevel: Arc::downgrade(&toplevel),
 				children: DashMap::new(),
 				panel_shell: OnceLock::new(),
@@ -115,17 +114,13 @@ impl XdgBackend {
 				let death_future = obj.death_notifier();
 				async move {
 					death_future.wait().await;
-					let Some(seat) = seat.upgrade() else {
-						tracing::warn!("seat gone, cannot switch panel shell");
-						return;
-					};
 					// The window closed while it was still in the acceptor: there is
 					// nothing left to hand a shell back to.
 					let Some(toplevel) = toplevel.upgrade() else {
 						tracing::debug!("toplevel gone, nothing to switch panel shell for");
 						return;
 					};
-					let shell = PanelItemUi::create(output_spatial, &seat, &toplevel, false).await;
+					let shell = PanelItemUi::create(output_spatial, seat, &toplevel, false).await;
 					toplevel.switch_panel_shell(shell).await;
 				}
 			});
