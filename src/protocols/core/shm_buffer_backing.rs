@@ -20,6 +20,7 @@ use vulkano::command_buffer::{
 use vulkano::format::Format as VkFormat;
 use vulkano::image::ImageUsage;
 use vulkano::memory::allocator::{AllocationCreateInfo, MemoryTypeFilter};
+use vulkano::sync::fence::{Fence, FenceCreateInfo};
 use vulkano::sync::semaphore::{
 	ExternalSemaphoreHandleType, ExternalSemaphoreHandleTypes, Semaphore, SemaphoreCreateInfo,
 };
@@ -219,11 +220,12 @@ fn dmatex_upload_task(mut receiver: mpsc::UnboundedReceiver<DmatexUpload>) {
 			));
 		}
 		let buf = cmd_buf.build().unwrap();
+		let fence = Arc::new(Fence::new(vk.dev.clone(), FenceCreateInfo::default()).unwrap());
 		vk.queue.with(|mut queue| unsafe {
 			queue
 				.submit(
 					&[SubmitInfo {
-						command_buffers: vec![CommandBufferSubmitInfo::new(buf)],
+						command_buffers: vec![CommandBufferSubmitInfo::new(buf.clone())],
 						signal_semaphores: semaphores
 							.iter()
 							.cloned()
@@ -231,9 +233,14 @@ fn dmatex_upload_task(mut receiver: mpsc::UnboundedReceiver<DmatexUpload>) {
 							.collect(),
 						..Default::default()
 					}],
-					None,
+					Some(&fence),
 				)
 				.unwrap()
+		});
+		let submitted_semaphores = semaphores.clone();
+		tokio::task::spawn_blocking(move || {
+			fence.wait(None).unwrap();
+			drop((buf, submitted_semaphores));
 		});
 		for (upload, semaphore) in uploads.drain(..).zip(semaphores.into_iter()) {
 			tokio::spawn(async move {
