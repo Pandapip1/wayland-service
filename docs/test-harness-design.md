@@ -251,15 +251,87 @@ Where I am unsure:
 - Land the harness first with both bug tests marked as expected failures. Then each fix PR
   flips its test to pass.
 
+## Follow-up: can it run without a VM on Hercules CI?
+
+Decided since the first draft:
+- avoid a VM if possible;
+- the harness branch carries the software-rendering changes;
+- CI runs on Hercules CI;
+- the test client is `wayland-colorbar`, not a client in this repo.
+
+Findings, checked against Linux `master` at `b83b037` (2026-12-08, v7.4-rc6):
+
+1. **No virtual DRM driver gives timeline syncobjs without a VM.**
+   - The syncobj ioctls refuse drivers without the feature. In `drm_syncobj.c`,
+     `drm_core_check_feature(dev, DRIVER_SYNCOBJ)` is at line 840 and
+     `DRIVER_SYNCOBJ_TIMELINE` at lines 1001, 1356 and 1452.
+   - `vgem_drv.c:111` sets only `DRIVER_GEM | DRIVER_RENDER`.
+   - `vkms_drv.c:94` sets only `DRIVER_MODESET | DRIVER_ATOMIC | DRIVER_GEM`.
+   - The only drivers that set `DRIVER_SYNCOBJ_TIMELINE` are virtio-gpu
+     (`virtgpu_drv.c:334-335`), which needs a virtio device and so a VM, and hardware
+     drivers: amdgpu, i915, xe, nouveau, msm, panthor, pvr.
+   - So without a VM, the build needs a real GPU on the host.
+2. **A Hercules agent can expose devices only if its host is set up for it.**
+   - Builds go through the host's `nix-daemon`; the NixOS module makes the agent a trusted
+     user of it.
+   - nixpkgs' `programs.nix-required-mounts` adds `pre-build-hook` mounts, such as
+     `/dev/dri` and driver paths, only for derivations whose `requiredSystemFeatures` name
+     a matching feature. Its `opengl` example mounts `/dev/dri`.
+   - So an agent with a GPU could:
+     - set `allowedPatterns.stardust.onFeatures = [ "dri" ]`;
+     - list the feature in `nix.settings.system-features`;
+     - set the paths to `/dev/dri`, `/dev/udmabuf` and the driver link.
+
+     The test derivation then sets `requiredSystemFeatures = [ "dri" ]` and is only
+     scheduled on that agent. Hercules has honoured `requiredSystemFeatures` since agent
+     0.3.
+   - The server's Hercules config (`herculesCI.ciSystems = [ "x86_64-linux" ]`, a NixOS VM
+     check, one effect) says nothing about GPUs. Its VM check proves the agents have
+     `kvm`, nothing more.
+   - Whether StardustXR can add a GPU agent is a question for upstream.
+3. **The service needs a syncobj node on every path, software included.**
+   - `import_dmatex` takes a mandatory `timeline_syncobj_fd: Fd` (`org.stardustxr.Dmatex.gluon`
+     in core).
+   - `stardust-xr-cme` creates it with `TimelineSyncObj::new(render_dev.drm_node())`
+     (`cme/src/dmatex.rs:127`).
+   - The service imports it for shm buffers (`shm_buffer_backing.rs:97`) and waits on it
+     for buffer release (`buffer.rs:98`).
+   - Carrying sync without a syncobj node would change the protocol, which is a separate
+     decision.
+4. **If there is no GPU agent, the least VM is `vmTools.runInLinuxVM`, not a NixOS test.**
+   - It runs one derivation's build inside QEMU with the store shared over virtiofs. There
+     is no NixOS system, no systemd and no display manager.
+   - It requires only the `kvm` feature, which the Stardust agents already have.
+   - `QEMU_OPTS` can add `-device virtio-gpu-pci`, `rootModules` can load `virtio_gpu` and
+     `udmabuf`, and devtmpfs creates the device nodes.
+   - The build script would run Xvfb, the server, the service and `cargo test` as in
+     Shape B. To the tests it looks like a plain build with devices.
+   - Untested: whether virtio-gpu and lavapipe work in that minimal guest.
+   - Hosting the test in the server's `gnome-graphical-test` VM would add no new VM. But it
+     moves this repo's tests into the server repo, pulls GNOME and Monado into every run,
+     and lacks udmabuf, so I advise against it.
+
+**Result:** Shape B is the target.
+- With a GPU agent, it runs as a plain derivation gated on a `dri` system feature, with no
+  VM.
+- Without one, the same derivation runs under `vmTools.runInLinuxVM`. That is a far
+  smaller VM than Shape C or D.
+
+New decisions:
+- Ask StardustXR whether they can run a Hercules agent with a GPU.
+- Accept `runInLinuxVM` as the fallback until then.
+
 ## Open questions for you
 
-1. Which shape do you want: D, or B alone if CI is out of scope for now?
-2. Should the harness carry the software-rendering patches, or wait until upstream merges
-   them?
-3. Which CI: GitHub Actions with KVM, or Hercules CI like the server?
-4. Should the probe client live in this repo (adds `wayland-client` as a dev-dependency),
-   or should the tests reuse `wayland-colorbar` from Codeberg plus a flag for N frames?
-5. Which server should the tests pin: the `StardustXR/server` flake at `main`, or the
+Answered: CI on Hercules CI; the harness branch carries the software-rendering changes;
+`wayland-colorbar` is the test client (it would need a way to push N frames for the shm
+test). Still open:
+
+1. Should we ask StardustXR whether they can run a GPU Hercules agent, or go straight to
+   `runInLinuxVM`?
+2. Which server should the tests pin: the `StardustXR/server` flake at `main`, or the
    nixpkgs package (released version, patched)?
-6. Do you want the harness proposed to upstream as an issue first, or as a PR with the
+3. How should `wayland-colorbar` push N frames: a new flag upstream on Codeberg, or a
+   wrapper?
+4. Do you want the harness proposed to upstream as an issue first, or as a PR with the
    expected-failure tests?
