@@ -1,6 +1,7 @@
 use crate::{
 	CLIENT,
 	client::{Client, Message},
+	display::Display,
 	default_panel_shell::spawn_default_panel_shell,
 	error::{WaylandError, WaylandResult},
 	panel_item_ui::PanelItemUi,
@@ -100,9 +101,13 @@ impl Surface {
 async fn map_toplevel(
 	toplevel: Arc<Toplevel>,
 	generation: u64,
-	seat: Weak<Seat>,
+	display: Weak<Display>,
 	pid: Option<i32>,
 ) {
+	let seat = display
+		.upgrade()
+		.and_then(|display| display.seat.get().map(Arc::downgrade))
+		.unwrap_or_default();
 	let panel_item = create_panel_item(&toplevel, seat, pid).await;
 	if toplevel.finish_mapping(generation, panel_item).is_ok() {
 		toplevel
@@ -116,15 +121,11 @@ async fn create_panel_item(
 	seat: Weak<Seat>,
 	pid: Option<i32>,
 ) -> Option<Arc<Node<XdgBackend>>> {
-	let Some(seat) = seat.upgrade() else {
-		tracing::warn!("no seat available, cannot map toplevel");
-		return None;
-	};
 	let client = CLIENT.wait();
 	let spatial_token = pid
 		.and_then(|pid| get_env(pid).ok())
 		.and_then(|mut v| v.remove("STARDUST_STARTUP_TOKEN"));
-	if let Some(panel_item) = spawn_default_panel_shell(&spatial_token, toplevel, &seat).await {
+	if let Some(panel_item) = spawn_default_panel_shell(&spatial_token, toplevel, seat.clone()).await {
 		return Some(panel_item);
 	}
 	let spatial_ref = if let Some(token) = spatial_token
@@ -140,7 +141,7 @@ async fn create_panel_item(
 			}
 		}
 	};
-	PanelItemUi::create(spatial_ref, &seat, toplevel)
+	PanelItemUi::create(spatial_ref, seat, toplevel)
 		.await
 		.inspect_err(|e| tracing::error!("failed to create panel item ui for toplevel: {e:#}"))
 		.ok()
@@ -186,8 +187,8 @@ impl XdgSurface for Surface {
 
 		let toplevel_weak = Arc::downgrade(&toplevel);
 		let display = client.display()?;
-		let seat = display.seat.get().map(Arc::downgrade).unwrap_or_default();
 		let pid = display.pid;
+		let display = Arc::downgrade(&display);
 		let message_tx = client.message_sink()?.clone();
 		*self.wl_surface.toplevel.write() = toplevel_weak.clone();
 		*self.role_object.lock() = RoleObject::Toplevel(toplevel_weak.clone());
@@ -201,7 +202,7 @@ impl XdgSurface for Surface {
 					let _ = message_tx.send(Message::ReconfigureToplevel(toplevel));
 				}
 				Commit::Map { generation } => {
-					tokio::spawn(map_toplevel(toplevel, generation, seat.clone(), pid));
+					tokio::spawn(map_toplevel(toplevel, generation, display.clone(), pid));
 				}
 				Commit::StateChanged {
 					resized,
