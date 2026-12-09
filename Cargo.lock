@@ -1571,7 +1571,7 @@ dependencies = [
 [[package]]
 name = "stardust-xr-cme"
 version = "0.53.0-rc.1"
-source = "git+https://github.com/StardustXR/cme.git#0ba570eab3371ff85b3db1a80855618a6be980be"
+source = "git+https://github.com/Pandapip1/cme.git?branch=fix%2Fsoftware-adapter-node-id#5907c7e77ea8deb6c34e523b2f51ecaef825a234"
 dependencies = [
  "drm-fourcc",
  "rustix",

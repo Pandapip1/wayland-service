@@ -31,7 +31,7 @@ stardust-xr-molecules = "0.53.0-rc.2"
 stardust-xr-panels = "0.53.0-rc.2"
 # stardust-xr-panels.git = "https://github.com/StardustXR/panel-item"
 
-stardust-xr-cme.git = "https://github.com/StardustXR/cme.git"
+stardust-xr-cme = { git = "https://github.com/Pandapip1/cme.git", branch = "fix/software-adapter-node-id" }
 vulkano = { git = "https://github.com/Schmarni-Dev/vulkano", branch = "0_35_dmabuf_fixes", default-features = false }
 
 [dependencies]
