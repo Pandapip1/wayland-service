@@ -81,3 +81,6 @@ protostar-launcher = { git = "https://github.com/StardustXR/protostar" }
 clap = { version = "4.6.2", features = ["derive"] }
 anyhow = "1.0.104"
 bitflags = "2.13.2"
+
+[patch."https://github.com/Schmarni-Dev/vulkano"]
+vulkano = { git = "https://github.com/Pandapip1/vulkano", branch = "fix/drm-modifier-chain" }

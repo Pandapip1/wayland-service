@@ -2006,7 +2006,7 @@ dependencies = [
 [[package]]
 name = "vulkano"
 version = "0.35.1"
-source = "git+https://github.com/Schmarni-Dev/vulkano?branch=0_35_dmabuf_fixes#1fd43557d3acb3ddd2721f61b6939ab636ecd17a"
+source = "git+https://github.com/Pandapip1/vulkano?branch=fix%2Fdrm-modifier-chain#fd44c8953e667982f510ee76d8a7fccdd6d86afc"
 dependencies = [
  "ash",
  "bytemuck",
@@ -2037,7 +2037,7 @@ dependencies = [
 [[package]]
 name = "vulkano-macros"
 version = "0.35.0"
-source = "git+https://github.com/Schmarni-Dev/vulkano?branch=0_35_dmabuf_fixes#1fd43557d3acb3ddd2721f61b6939ab636ecd17a"
+source = "git+https://github.com/Pandapip1/vulkano?branch=fix%2Fdrm-modifier-chain#fd44c8953e667982f510ee76d8a7fccdd6d86afc"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
