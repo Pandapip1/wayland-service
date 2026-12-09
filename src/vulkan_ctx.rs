@@ -1,14 +1,18 @@
 use anyhow::Context;
 use std::sync::{Arc, OnceLock};
 
-use stardust_xr_cme::{dmatex::Dmatex, render_device::RenderDevice};
+use stardust_xr_cme::{
+	dmatex::Dmatex,
+	render_device::{RenderDevice, RenderDevicePhysDevError},
+};
 use stardust_xr_fusion::client::{Client, ClientHandler};
 use tracing::{debug, error, info, warn};
 use vulkano::{
 	VulkanLibrary,
 	command_buffer::allocator::StandardCommandBufferAllocator,
 	device::{
-		Device, DeviceCreateInfo, Queue, QueueCreateInfo, QueueFlags, physical::PhysicalDevice,
+		Device, DeviceCreateInfo, Queue, QueueCreateInfo, QueueFlags,
+		physical::{PhysicalDevice, PhysicalDeviceType},
 	},
 	instance::{
 		Instance, InstanceExtensions,
@@ -49,7 +53,15 @@ impl VkContext {
 				..Default::default()
 			},
 		)?;
-		let phys_dev = render_dev.get_physical_device(&instance)?;
+		let phys_dev = render_dev
+			.get_physical_device(&instance)
+			.or_else(|e| match e {
+				RenderDevicePhysDevError::FailedToFindPhysDev => instance
+					.enumerate_physical_devices()?
+					.find(|device| device.properties().device_type == PhysicalDeviceType::Cpu)
+					.context("no Vulkan device owns the server's render node and no CPU adapter exists"),
+				e => Err(e.into()),
+			})?;
 
 		let queue_family_index = phys_dev
 			.queue_family_properties()
