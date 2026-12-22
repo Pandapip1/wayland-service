@@ -2,11 +2,22 @@
 
 ## 0.53 correctness recovery
 
-- Progress: 15%
+- Progress: 40%
 - Landed: none
 - Working: build the approved Shape-D real-app regression harness: Rust probes driven by a bounded NixOS VM test.
 - Next: replace the temporary colourbar/Flatland smoke path with repo-owned Rust probes, record parent failures for every recovery, then port the 0.53-native fixes and prove them green.
 - Waiting on user: choose the public-protocol path for injecting a deliberately unresolved keymap into a real server session.
+
+### Production port audit
+
+| Fix | 0.53 baseline | Branch status | Proof status |
+| --- | --- | --- | --- |
+| Seatless toplevel/panel mapping | `get_toplevel` snapshots a possibly absent seat and `create_panel_item` rejects it before panel creation. | Ported in signed WIP `8730785`: resolve the display seat at map time and carry `Weak<Seat>` through panel creation. Missing seats now leave only input inert, never mapping or panel creation. | Covered by `probe-client` plus `probe-shell`; parent-red and Edamame-green runs remain pending. |
+| CPU Vulkan adapter | `RenderDevice::get_physical_device` fails if the server render node has no owning Vulkan device. | Not ported. Historical `ec83948` is the narrow `FailedToFindPhysDev` to CPU-adapter fallback. | Blocked on the separately owned CME lavapipe/no-DRM fix and its test/review. |
+| Keymap diagnostics | `ensure_keymap` collapses both store lookup errors and missing results. | Not ported. The diagnostic split is settled, but the public real-input failure producer is deliberately unchosen. | Blocked on that user design decision; mocks and synthetic logs are excluded. |
+| SHM submission retention | `submit_uploads` gives Vulkano a command buffer and semaphores, then drops caller ownership with no completion fence. | Ported in signed WIP `86d5015`: the submission fence owns the command buffer and all signal semaphores until it signals. | Covered by the 32-frame producer/shell probe with validation-layer journal assertion; parent-red and Edamame-green runs remain pending. |
+
+Both production WIPs need independent design/diff review before the Edamame VM is submitted. No production CPU or keymap change belongs in either WIP.
 
 ### Probe contract
 
