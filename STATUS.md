@@ -22,6 +22,10 @@ The root mechanism is submission-owned retention: create a fence, retain the com
 
 The VM uses QEMU `virtio-gpu-pci` only to provide the DRM timeline-syncobj render node. The server and service must use Mesa's lavapipe CPU Vulkan ICD, never a host DRM GPU. The suite is capped at five minutes total and each test records its screenshot pixels and systemd journal. The preliminary VM build was not queued: QD rejected its script before admission because it lacked the required runtime estimate and included an unportable host path.
 
+### Linux execution boundary
+
+All Linux builds, NixOS VM tests, and hardware-adjacent checks for this recovery run on Edamame only. Do not run them locally. The pending Shape-D job must be an Edamame/QD portable job that declares memory, CPU, a five-minute runtime limit, and a rerunnable pause policy. It builds the locked `checks.x86_64-linux.wayland-vm` derivation with no host DRM or GPU dependency: QEMU supplies only `virtio-gpu-pci`, while Mesa lavapipe supplies Vulkan. Admission remains pending until the repo-owned probes have a minimal locked dependency closure, the separately tested CME prerequisite is available for the CPU route, and QD accepts the portable job specification.
+
 ## Backlog
 
 - [ ] Build the approved real-app regression harness; mocks are not acceptable evidence.
