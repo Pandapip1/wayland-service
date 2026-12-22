@@ -2,11 +2,33 @@
 
 ## 0.53 correctness recovery
 
-- Progress: 0%
+- Progress: 15%
 - Landed: none
 - Working: build the approved Shape-D real-app regression harness: Rust probes driven by a bounded NixOS VM test.
 - Next: replace the temporary colourbar/Flatland smoke path with repo-owned Rust probes, record parent failures for every recovery, then port the 0.53-native fixes and prove them green.
-- Waiting on user: none known.
+- Waiting on user: choose the public-protocol path for injecting a deliberately unresolved keymap into a real server session.
+
+### Probe contract
+
+- `probe-client` creates an XDG toplevel without binding `wl_seat`, waits for configure,
+  and streams 32 distinct SHM XRGB frames paced by real Wayland frame callbacks. Its final
+  event identifies the expected frame count.
+- The replacement panel-shell probe must accept the launched protected-panel capability and
+  record `get_panel` success plus every `update_surface_dmatex` call. This is the direct,
+  public-protocol proof that the mapped toplevel reached panel creation; screenshot pixels
+  remain VM evidence, not the sole assertion.
+- The SHM verdict requires the client completion event, the matching panel-update count,
+  a live service, and no Khronos validation lifetime error. It must first be red on
+  `6c7710e` under lavapipe.
+- The keymap verdict must drive a real keyboard event carrying a keymap whose store lookup
+  fails, then assert the service journal contains that lookup failure with its returned
+  error. A unit mock or a synthetic service log is not evidence.
+
+The server's normal mouse-pointer route registers a valid keymap in its owned store before
+it emits a `KeyboardHandler.key` call. The existing Nix uinput plus eclipse/simular path
+therefore cannot produce the required lookup failure. Selecting the public-protocol
+producer for an unresolved keymap is an architecture decision; do not add a private server
+hook, a mock store, or a runtime workaround.
 
 ### Dependency boundary
 
