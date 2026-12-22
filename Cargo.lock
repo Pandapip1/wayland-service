@@ -2462,6 +2462,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "wayland-service-probe-shell"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "gluon-ipc",
+ "stardust-xr-fusion",
+ "stardust-xr-panels",
+ "tokio",
+]
+
+[[package]]
 name = "wayland-sys"
 version = "0.31.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"

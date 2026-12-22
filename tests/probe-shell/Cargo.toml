@@ -1,0 +1,12 @@
+[package]
+name = "wayland-service-probe-shell"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+
+[dependencies]
+anyhow = "1.0.104"
+gluon-ipc = "0.3.0"
+stardust-xr-fusion = "0.53.0"
+stardust-xr-panels = "0.53.0"
+tokio = { version = "1.49.0", features = ["macros", "rt-multi-thread"] }

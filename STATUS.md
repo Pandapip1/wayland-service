@@ -13,10 +13,11 @@
 - `probe-client` creates an XDG toplevel without binding `wl_seat`, waits for configure,
   and streams 32 distinct SHM XRGB frames paced by real Wayland frame callbacks. Its final
   event identifies the expected frame count.
-- The replacement panel-shell probe must accept the launched protected-panel capability and
-  record `get_panel` success plus every `update_surface_dmatex` call. This is the direct,
-  public-protocol proof that the mapped toplevel reached panel creation; screenshot pixels
-  remain VM evidence, not the sole assertion.
+- `probe-shell` now connects to the real server, accepts the service-issued protected-panel
+  capability, and records `get_panel` success plus every `update_surface_dmatex` call. This
+  is the direct, public-protocol proof that the mapped toplevel reached panel creation;
+  screenshot pixels remain VM evidence, not the sole assertion. It uses only packages that
+  were already in the 0.53 lock; its lock closure is one local package entry.
 - The SHM verdict requires the client completion event, the matching panel-update count,
   a live service, and no Khronos validation lifetime error. It must first be red on
   `6c7710e` under lavapipe.
@@ -29,6 +30,22 @@ it emits a `KeyboardHandler.key` call. The existing Nix uinput plus eclipse/simu
 therefore cannot produce the required lookup failure. Selecting the public-protocol
 producer for an unresolved keymap is an architecture decision; do not add a private server
 hook, a mock store, or a runtime workaround.
+
+The two viable public-protocol options are deliberately left unchosen:
+
+- A repo-owned input client publishes a keyboard handler and emits a real
+  `KeyboardHandler.key` call with an unresolved `Keymap` proxy. This keeps the real server
+  and its store intact and directly enters the production input interface. Its feasibility
+  depends on whether gluon's public API can construct and serialize the required non-owned
+  proxy.
+- A repo-owned keymap-store process binds at the server's published store path and returns
+  a real lookup transport failure. This exercises both lookup stages directly, but needs a
+  controlled server startup because the server normally owns that filesystem binding.
+
+Neither option is a mock. A private server hook would manufacture the failure below the
+public production boundary; a fake service log would not prove a diagnostic; and changing
+the server's runtime behavior would test a different application. Do not choose or
+implement either option without the design decision.
 
 ### Dependency boundary
 

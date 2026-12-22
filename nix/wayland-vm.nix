@@ -11,8 +11,8 @@
   nodes.machine =
     { config, lib, ... }:
     let
-      flatlandShell = pkgs.writeShellScript "flatland-panel-shell" ''
-        exec ${flatland}/bin/flatland --derez-with-item
+      probeShell = pkgs.writeShellScript "wayland-service-probe-shell" ''
+        exec ${service}/bin/wayland-service-probe-shell
       '';
       notifyReady = pkgs.writeShellScript "notify-ready" ''
         systemd-notify --ready
@@ -61,7 +61,7 @@
         wantedBy = [ "xdg-desktop-autostart.target" ];
         requires = [ "stardust-xr-server.service" ];
         after = [ "stardust-xr-server.service" ];
-        serviceConfig.ExecStart = "${service}/bin/stardust-xr-wayland-service --default-panel-shell-path ${flatlandShell} wayland-stardust";
+        serviceConfig.ExecStart = "${service}/bin/stardust-xr-wayland-service --default-panel-shell-path ${probeShell} wayland-stardust";
         environment = {
           RUST_BACKTRACE = "full";
           inherit (config.systemd.user.services.stardust-xr-server.environment)
@@ -77,7 +77,7 @@
       systemd.user.services.wayland-regression-client = {
         requires = [ "stardust-xr-wayland-service.service" ];
         after = [ "stardust-xr-wayland-service.service" ];
-        serviceConfig.ExecStart = "${pkgs.stardust-xr-gravity}/bin/gravity 0 0 -0.5 ${pkgs.wayland-colorbar}/bin/wayland-colorbar";
+        serviceConfig.ExecStart = "${service}/bin/wayland-service-probe-client";
         environment = {
           DISPLAY = "";
           WAYLAND_DISPLAY = "wayland-stardust";
@@ -93,10 +93,8 @@
       uid = toString nodes.machine.users.users.alice.uid;
     in
     ''
-      ${builtins.readFile ./colourbar.py}
-
       from datetime import timedelta
-      from pathlib import Path
+      import json
 
       start_all()
       machine.succeed("loginctl enable-linger alice")
@@ -106,21 +104,37 @@
       machine.wait_until_succeeds("test -S /run/user/${uid}/wayland-stardust", timeout=timedelta(minutes=1))
       machine.succeed("systemctl --user -M alice@.host start wayland-regression-client.service")
 
-      with subtest("a client that never binds wl_seat maps through the real panel shell"):
-          def mapped(_: bool) -> bool:
-              machine.screenshot("seatless-toplevel")
-              return colorbar_visible(Path(machine.out_dir) / "seatless-toplevel.png")
+      def journal(unit: str) -> str:
+          return machine.succeed(f"journalctl --no-pager -o cat _UID=${uid} _SYSTEMD_USER_UNIT={unit}")
 
-          retry(mapped, timeout=timedelta(minutes=1))
+      def probe_events(unit: str) -> list[dict]:
+          return [json.loads(line) for line in journal(unit).splitlines() if line.startswith("{")]
+
+      with subtest("a client that never binds wl_seat reaches a real protected panel shell"):
+          def panel_ready(_: bool) -> bool:
+              return any(event["event"] == "panel-provider-success" for event in probe_events("stardust-xr-wayland-service.service"))
+
+          retry(panel_ready, timeout=timedelta(minutes=1))
+          machine.screenshot("seatless-panel-probe")
+
+      with subtest("the panel shell receives every SHM producer frame"):
+          def frames_delivered(_: bool) -> bool:
+              client = probe_events("wayland-regression-client.service")
+              completed = [event for event in client if event["event"] == "complete"]
+              shell = probe_events("stardust-xr-wayland-service.service")
+              updates = [event for event in shell if event["event"] == "panel-update"]
+              return len(completed) == 1 and len(updates) == completed[0]["frames"]
+
+          retry(frames_delivered, timeout=timedelta(minutes=1))
 
       with subtest("the service stays alive and runs the Vulkan validation layer"):
           machine.succeed("systemctl --user -M alice@.host is-active stardust-xr-wayland-service.service")
           pid = machine.succeed("systemctl --user -M alice@.host show -p MainPID --value stardust-xr-wayland-service.service").strip()
           mappings = machine.succeed(f"cat /proc/{pid}/maps")
           assert "libVkLayer_khronos_validation.so" in mappings
-          journal = machine.succeed("journalctl --no-pager -o cat _UID=${uid} _SYSTEMD_USER_UNIT=stardust-xr-wayland-service.service")
-          assert "VUID-" not in journal
-          machine.succeed("journalctl --no-pager -o cat _UID=${uid} _SYSTEMD_USER_UNIT=stardust-xr-wayland-service.service > /tmp/wayland-service-journal.txt")
+          service_journal = journal("stardust-xr-wayland-service.service")
+          assert "VUID-" not in service_journal
+          machine.succeed("journalctl --no-pager -o cat _UID=${uid} > /tmp/wayland-service-journal.txt")
           machine.copy_from_vm("/tmp/wayland-service-journal.txt")
     '';
 }
