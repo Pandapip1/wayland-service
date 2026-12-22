@@ -49,6 +49,10 @@ check-json: (check '--message-format=json')
 run *args:
     env RUST_LOG=debug RUST_BACKTRACE=1 cargo run --release {{ args }}
 
+# Run the bounded real server, Vulkan, and Wayland regression VM
+test-vm:
+    nix build --no-link .#checks.x86_64-linux.wayland-vm
+
 # Installs files
 install:
     install -Dm0755 {{ bin-src }} {{ bin-dst }}

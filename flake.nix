@@ -2,6 +2,12 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     crane.url = "github:ipetkov/crane";
+    server.url = "github:StardustXR/server/8cfe13ed5a17bb75cd6290516681532530d965eb";
+    flatland.url = "github:StardustXR/flatland/1c3c7bd8f4094ebc27d2287acfe02e04c27484dd";
+
+    server.inputs.nixpkgs.follows = "nixpkgs";
+    flatland.inputs.nixpkgs.follows = "nixpkgs";
+    flatland.inputs.crane.follows = "crane";
   };
 
   outputs =
@@ -9,6 +15,8 @@
       self,
       nixpkgs,
       crane,
+      server,
+      flatland,
     }:
     let
       supportedSystems = [
@@ -48,6 +56,21 @@
               buildPhase = "cp -r $src/data $out";
             };
           };
+        }
+      );
+
+      checks = forAllSystems (
+        system:
+        let
+          pkgs = nixpkgsFor.${system};
+        in
+        {
+          wayland-vm = pkgs.testers.nixosTest (import ./nix/wayland-vm.nix {
+            inherit pkgs;
+            service = self.packages.${system}.default;
+            server = server.packages.${system}.default;
+            flatland = flatland.packages.${system}.default;
+          });
         }
       );
 
