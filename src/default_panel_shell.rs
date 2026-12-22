@@ -1,4 +1,7 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+	sync::{Arc, Weak},
+	time::Duration,
+};
 
 use directories::BaseDirs;
 use gluon_ipc::{Handler, Node, RefExt, RefFsBinding, ToRef};
@@ -22,7 +25,7 @@ use crate::{
 pub async fn spawn_default_panel_shell(
 	spatial_token: &Option<String>,
 	toplevel: &Arc<Toplevel>,
-	seat: &Arc<Seat>,
+	seat: Weak<Seat>,
 ) -> Option<Arc<Node<XdgBackend>>> {
 	let path = DEFAULT_PANEL_SHELL_PATH.wait();
 	let path_str = path.exists().then(|| path.to_str()).flatten()?;
@@ -51,7 +54,7 @@ pub async fn spawn_default_panel_shell(
 	let (_node, node_ref) = ProtectedPanelProvider::new_node(ProtectedProvider {
 		return_info: Mutex::new(Some(tx)),
 		secret,
-		seat: seat.clone(),
+		seat,
 		toplevel: toplevel.clone(),
 	})
 	.ok()?;
@@ -75,7 +78,7 @@ pub async fn spawn_default_panel_shell(
 struct ProtectedProvider {
 	return_info: Mutex<Option<oneshot::Sender<Arc<Node<XdgBackend>>>>>,
 	secret: String,
-	seat: Arc<Seat>,
+	seat: Weak<Seat>,
 	toplevel: Arc<Toplevel>,
 }
 
@@ -92,7 +95,7 @@ impl ProtectedPanelProviderHandler for ProtectedProvider {
 		let Some(sender) = self.return_info.lock().await.take() else {
 			return ProtectedPanelGetResult::AlreadyConsumed;
 		};
-		let Some(obj) = XdgBackend::connect(acceptor, &self.seat, &self.toplevel).await else {
+		let Some(obj) = XdgBackend::connect(acceptor, self.seat.clone(), &self.toplevel).await else {
 			return ProtectedPanelGetResult::InvalidAcceptor;
 		};
 		_ = sender.send(obj);

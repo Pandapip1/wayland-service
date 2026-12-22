@@ -131,12 +131,8 @@ impl ItemHandlerQuery {
 			tracing::warn!("failed to upgrade toplevel");
 			return;
 		};
-		let Some(seat) = self.seat.upgrade() else {
-			tracing::warn!("failed to upgrade seat");
-			return;
-		};
 		tracing::info!("connecting to new panel item acceptor");
-		let Some(obj) = XdgBackend::connect(acceptor, &seat, &toplevel).await else {
+		let Some(obj) = XdgBackend::connect(acceptor, self.seat.clone(), &toplevel).await else {
 			return;
 		};
 		toplevel.switch_panel_shell(None, obj).await;
@@ -221,7 +217,7 @@ impl std::fmt::Debug for PanelItemUi {
 impl PanelItemUi {
 	pub async fn create(
 		at: SpatialRef,
-		seat: &Arc<Seat>,
+		seat: Weak<Seat>,
 		toplevel: &Arc<Toplevel>,
 	) -> anyhow::Result<Arc<Node<XdgBackend>>> {
 		let client = CLIENT.wait();
@@ -269,7 +265,7 @@ impl PanelItemUi {
 		let acceptor_indicator = Lines::new(client, &field_spatial, vec![]).await?;
 		let query = ItemHandlerQuery::new(
 			Arc::downgrade(toplevel),
-			Arc::downgrade(seat),
+			seat.clone(),
 			field_spatial_ref.clone(),
 			size,
 		)
