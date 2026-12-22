@@ -1,3 +1,5 @@
+mod device_diagnostic;
+
 use std::sync::{Arc, OnceLock};
 
 use stardust_xr_cme::{dmatex::Dmatex, render_device::RenderDevice};
@@ -75,6 +77,12 @@ impl VkContext {
 			},
 		)
 		.unwrap();
+		if let Err(error) = device_diagnostic::write_selected_device(
+			std::io::stderr().lock(),
+			dev.physical_device().properties(),
+		) {
+			tracing::error!(%error, "Failed to log selected Vulkan device");
+		}
 		let queue = queues.next().unwrap();
 		let cballoc = Arc::new(StandardCommandBufferAllocator::new(
 			dev.clone(),
