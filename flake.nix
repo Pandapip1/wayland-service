@@ -59,19 +59,20 @@
         }
       );
 
-      checks = forAllSystems (
-        system:
-        let
-          pkgs = nixpkgsFor.${system};
-        in
-        {
+      checks = forAllSystems (system:
+        nixpkgs.lib.optionalAttrs (system == "x86_64-linux") (
+          let
+            pkgs = nixpkgsFor.${system};
+          in
+          {
           wayland-vm = pkgs.testers.nixosTest (import ./nix/wayland-vm.nix {
             inherit pkgs;
             service = self.packages.${system}.default;
             server = server.packages.${system}.default;
             flatland = flatland.packages.${system}.default;
           });
-        }
+          }
+        )
       );
 
       devShells = forAllSystems (

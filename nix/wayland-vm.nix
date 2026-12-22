@@ -6,6 +6,7 @@
 }:
 {
   name = "stardust-xr-wayland-service-0.53-vm";
+  timeout = 300;
 
   nodes.machine =
     { config, lib, ... }:
@@ -26,6 +27,11 @@
         "-vga none"
         "-device virtio-gpu-pci"
       ];
+      environment.variables = {
+        LIBGL_ALWAYS_SOFTWARE = "1";
+        MESA_LOADER_DRIVER_OVERRIDE = "llvmpipe";
+        VK_DRIVER_FILES = "${pkgs.mesa.drivers}/share/vulkan/icd.d/lvp_icd.x86_64.json";
+      };
 
       users.users.alice.extraGroups = [ "render" ];
       services.udev.extraRules = ''
@@ -43,6 +49,11 @@
           RUST_BACKTRACE = "full";
           VK_LAYER_PATH = "${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d";
           VK_INSTANCE_LAYERS = "VK_LAYER_KHRONOS_validation";
+          inherit (config.environment.variables)
+            LIBGL_ALWAYS_SOFTWARE
+            MESA_LOADER_DRIVER_OVERRIDE
+            VK_DRIVER_FILES
+            ;
         };
       };
 
@@ -56,6 +67,9 @@
           inherit (config.systemd.user.services.stardust-xr-server.environment)
             VK_LAYER_PATH
             VK_INSTANCE_LAYERS
+            LIBGL_ALWAYS_SOFTWARE
+            MESA_LOADER_DRIVER_OVERRIDE
+            VK_DRIVER_FILES
             ;
         };
       };
@@ -87,9 +101,9 @@
       start_all()
       machine.succeed("loginctl enable-linger alice")
       machine.wait_for_x()
-      machine.wait_for_unit("stardust-xr-server.service", "alice", timeout=timedelta(minutes=2))
-      machine.wait_for_unit("stardust-xr-wayland-service.service", "alice", timeout=timedelta(minutes=2))
-      machine.wait_until_succeeds("test -S /run/user/${uid}/wayland-stardust", timeout=timedelta(minutes=2))
+      machine.wait_for_unit("stardust-xr-server.service", "alice", timeout=timedelta(minutes=1))
+      machine.wait_for_unit("stardust-xr-wayland-service.service", "alice", timeout=timedelta(minutes=1))
+      machine.wait_until_succeeds("test -S /run/user/${uid}/wayland-stardust", timeout=timedelta(minutes=1))
       machine.succeed("systemctl --user -M alice@.host start wayland-regression-client.service")
 
       with subtest("a client that never binds wl_seat maps through the real panel shell"):
@@ -97,7 +111,7 @@
               machine.screenshot("seatless-toplevel")
               return colorbar_visible(Path(machine.out_dir) / "seatless-toplevel.png")
 
-          retry(mapped, timeout=timedelta(minutes=2))
+          retry(mapped, timeout=timedelta(minutes=1))
 
       with subtest("the service stays alive and runs the Vulkan validation layer"):
           machine.succeed("systemctl --user -M alice@.host is-active stardust-xr-wayland-service.service")

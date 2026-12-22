@@ -14,7 +14,7 @@ homepage = "https://stardustxr.org"
 panic = "abort"
 
 [workspace]
-members = ["display-socket-finder"]
+members = ["display-socket-finder", "tests/probe-client"]
 
 [workspace.dependencies]
 mint = "0.5.9"
