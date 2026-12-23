@@ -6,5 +6,6 @@ rust-version = "1.89"
 
 [dependencies]
 anyhow = "1.0.104"
+memfd = "0.6.5"
 wayland-client = "0.31.15"
 wayland-protocols = { version = "0.32.11", features = ["client"] }

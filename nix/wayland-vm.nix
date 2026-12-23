@@ -145,6 +145,11 @@
 
           retry(keymap_probe_ready, timeout=timedelta(minutes=1))
 
+          def unresolved_keymap_sent(_: bool) -> bool:
+              return any(event["event"] == "unregistered-keymap-sent" for event in probe_events("stardust-xr-wayland-service.service"))
+
+          retry(unresolved_keymap_sent, timeout=timedelta(minutes=1))
+
           def keymap_lookup_reported(_: bool) -> bool:
               return "keymap store does not know keyboard keymap" in journal("stardust-xr-wayland-service.service")
 

@@ -2466,6 +2466,7 @@ name = "wayland-service-probe-keymap-client"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "memfd",
  "wayland-client",
  "wayland-protocols",
 ]
