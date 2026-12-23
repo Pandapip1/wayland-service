@@ -104,15 +104,30 @@ impl Keyboard {
 		state: &mut KeyboardState,
 		keymap: Keymap,
 	) -> WaylandResult<bool> {
-		let Ok(Some(keymap_id)) = KEYMAP_STORE.wait().get_keymap_id(keymap.clone()).await else {
-			tracing::warn!("invalid keymap");
-			return Ok(false);
+		let keymap_id = match KEYMAP_STORE.wait().get_keymap_id(keymap.clone()).await {
+			Ok(Some(keymap_id)) => keymap_id,
+			Ok(None) => {
+				tracing::warn!("keymap store does not know keyboard keymap");
+				return Ok(false);
+			}
+			Err(error) => {
+				tracing::error!(%error, "failed to identify keyboard keymap through keymap store");
+				return Ok(false);
+			}
 		};
 		if state.keymap_id() == Some(keymap_id) {
 			return Ok(true);
 		}
-		let Ok(Some(fd)) = KEYMAP_STORE.wait().get(keymap).await else {
-			return Ok(false);
+		let fd = match KEYMAP_STORE.wait().get(keymap).await {
+			Ok(Some(fd)) => fd,
+			Ok(None) => {
+				tracing::warn!(keymap_id, "keymap store has no file for keyboard keymap");
+				return Ok(false);
+			}
+			Err(error) => {
+				tracing::error!(%error, keymap_id, "failed to retrieve keyboard keymap from keymap store");
+				return Ok(false);
+			}
 		};
 		self.keymap(client, self.id, KeymapFormat::XkbV1, fd.fd.as_fd(), fd.size)
 			.await?;
