@@ -1,7 +1,7 @@
 use std::{future::pending, sync::atomic::{AtomicUsize, Ordering}};
 
 use anyhow::{Context as _, Result, bail};
-use gluon_ipc::{Handler, RefExt as _};
+use gluon_ipc::Handler;
 use stardust_xr_fusion::{
 	client::{Client, DefaultHandler},
 	dmatex::{DmatexRef, DmatexSubmitRelease},
