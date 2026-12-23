@@ -1,0 +1,10 @@
+[package]
+name = "wayland-service-probe-keymap-client"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+
+[dependencies]
+anyhow = "1.0.104"
+wayland-client = "0.31.15"
+wayland-protocols = { version = "0.32.11", features = ["client"] }

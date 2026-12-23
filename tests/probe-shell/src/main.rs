@@ -1,16 +1,18 @@
 use std::{future::pending, sync::atomic::{AtomicUsize, Ordering}};
 
 use anyhow::{Context as _, Result, bail};
-use gluon_ipc::Handler;
+use gluon_ipc::{Handler, RefExt as _};
 use stardust_xr_fusion::{
 	client::{Client, DefaultHandler},
 	dmatex::{DmatexRef, DmatexSubmitRelease},
+	keymap::{Keymap, KeymapHandler},
 	spatial::SpatialRef,
 	types::Size2,
 };
 use stardust_xr_panels::{
 	panel_item::{
-		ChildState, Geometry, PanelItem, PanelShell, PanelShellHandler, SurfaceUpdateTarget,
+		ChildState, Geometry, ModifierState, PanelItem, PanelShell, PanelShellHandler, SurfaceId,
+		SurfaceUpdateTarget,
 	},
 	panel_item_acceptor::{PanelItemAcceptor, PanelItemAcceptorHandler},
 	protected_panel_provider::get_env_var_panel,
@@ -20,6 +22,11 @@ use stardust_xr_panels::{
 struct ProbeShell {
 	updates: AtomicUsize,
 }
+
+#[derive(Handler)]
+struct UnregisteredKeymap;
+
+impl KeymapHandler for UnregisteredKeymap {}
 
 impl PanelShellHandler for ProbeShell {
 	async fn update_surface_dmatex(
@@ -52,15 +59,32 @@ impl PanelShellHandler for ProbeShell {
 struct ProbeAcceptor {
 	shell: PanelShell,
 	output_spatial: SpatialRef,
+	keymap: Keymap,
 }
 
 impl PanelItemAcceptorHandler for ProbeAcceptor {
 	async fn accept(
 		&self,
 		_ctx: gluon_ipc::Context,
-		_item: PanelItem,
+		item: PanelItem,
 	) -> (PanelShell, SpatialRef) {
 		println!("{{\"event\":\"panel-accepted\"}}");
+		item
+			.key(
+				SurfaceId::Toplevel,
+				30_u32,
+				true,
+				ModifierState {
+					depressed: 0,
+					latched: 0,
+					locked: 0,
+					layout_group: 0,
+				},
+				self.keymap.clone(),
+				None,
+			)
+			.expect("send unresolved public keymap event to panel item");
+		println!("{{\"event\":\"unregistered-keymap-sent\"}}");
 		(self.shell.clone(), self.output_spatial.clone())
 	}
 }
@@ -76,9 +100,14 @@ async fn main() -> Result<()> {
 	.to_node()
 	.context("create probe panel shell")?;
 	let shell: PanelShell = shell_ref.into();
+	let (keymap_node, keymap_ref) = UnregisteredKeymap
+		.to_node()
+		.context("create unregistered public keymap")?;
+	let keymap: Keymap = keymap_ref.into();
 	let (acceptor_node, acceptor_ref) = ProbeAcceptor {
 		shell,
 		output_spatial: root,
+		keymap,
 	}
 	.to_node()
 	.context("create probe panel acceptor")?;
@@ -87,7 +116,7 @@ async fn main() -> Result<()> {
 		bail!("protected panel provider rejected the probe acceptor");
 	}
 	println!("{{\"event\":\"panel-provider-success\"}}");
-	let _nodes = (shell_node, acceptor_node);
+	let _nodes = (shell_node, keymap_node, acceptor_node);
 	pending::<()>().await;
 	Ok(())
 }

@@ -83,6 +83,16 @@
           WAYLAND_DISPLAY = "wayland-stardust";
         };
       };
+
+      systemd.user.services.wayland-keymap-regression-client = {
+        requires = [ "stardust-xr-wayland-service.service" ];
+        after = [ "stardust-xr-wayland-service.service" ];
+        serviceConfig.ExecStart = "${service}/bin/wayland-service-probe-keymap-client";
+        environment = {
+          DISPLAY = "";
+          WAYLAND_DISPLAY = "wayland-stardust";
+        };
+      };
     };
 
   extraPythonPackages = p: [ p.pillow ];
@@ -126,6 +136,19 @@
               return len(completed) == 1 and len(updates) == completed[0]["frames"]
 
           retry(frames_delivered, timeout=timedelta(minutes=1))
+
+      with subtest("an unresolved public keymap reports a store lookup failure"):
+          machine.succeed("systemctl --user -M alice@.host start wayland-keymap-regression-client.service")
+
+          def keymap_probe_ready(_: bool) -> bool:
+              return any(event["event"] == "keymap-probe-ready" for event in probe_events("wayland-keymap-regression-client.service"))
+
+          retry(keymap_probe_ready, timeout=timedelta(minutes=1))
+
+          def keymap_lookup_reported(_: bool) -> bool:
+              return "keymap store does not know keyboard keymap" in journal("stardust-xr-wayland-service.service")
+
+          retry(keymap_lookup_reported, timeout=timedelta(minutes=1))
 
       with subtest("the service stays alive and runs the Vulkan validation layer"):
           machine.succeed("systemctl --user -M alice@.host is-active stardust-xr-wayland-service.service")
